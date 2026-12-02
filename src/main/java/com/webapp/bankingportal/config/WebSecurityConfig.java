@@ -41,7 +41,8 @@ public class WebSecurityConfig {
             "swagger-ui.html",
             "/v3/api-docs/**",
             "/swagger-ui/**",
-            "/actuator/**"
+            "/actuator/**",
+            "/api/site/**"
     };
 
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
