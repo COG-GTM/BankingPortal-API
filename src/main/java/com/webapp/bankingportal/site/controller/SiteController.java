@@ -48,7 +48,7 @@ public class SiteController {
         return timed(SIMULATOR_CACHE, () -> simulatorService.simulate(modalidade, valor, prazo));
     }
 
-    @GetMapping("/banners/{id}/texto-legal")
+    @GetMapping(value = "/banners/{id}/texto-legal", produces = "text/plain;charset=UTF-8")
     public ResponseEntity<String> legalText(@PathVariable Long id) {
         return timed(LEGAL_CACHE, () -> {
             String text = homeService.getLegalText(id);
