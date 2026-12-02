@@ -6,6 +6,8 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.server.ConfigurableServletWebServerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.ShallowEtagHeaderFilter;
@@ -32,7 +34,7 @@ public class SitePerformanceConfig {
     @Bean
     WebServerFactoryCustomizer<ConfigurableServletWebServerFactory> jsonCompression(Environment env) {
         return factory -> {
-            if (env.containsProperty("server.compression.enabled")) {
+            if (Binder.get(env).bind("server.compression", Bindable.mapOf(String.class, Object.class)).isBound()) {
                 return;
             }
             val compression = new Compression();
