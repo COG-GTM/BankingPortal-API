@@ -2,8 +2,10 @@ package com.webapp.bankingportal.site.service;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -28,7 +30,7 @@ import com.webapp.bankingportal.site.repository.IofRuleRepository;
 public class SiteCaches {
 
     private final LoadingCache<String, ReferenceRates> rates;
-    private final LoadingCache<String, Optional<CreditModality>> modalities;
+    private final LoadingCache<String, Map<String, CreditModality>> modalities;
     private final LoadingCache<String, List<IofRule>> iofRules;
     private final boolean responseCacheEnabled;
     private final Cache<String, HomeResponse> homes = Caffeine.newBuilder()
@@ -49,8 +51,9 @@ public class SiteCaches {
                 .expireAfterWrite(Duration.ofMinutes(30))
                 .build(key -> ratesClient.getReferenceRates());
         this.modalities = Caffeine.newBuilder()
-                .expireAfterWrite(Duration.ofMinutes(10)).maximumSize(32)
-                .build(modalityRepository::findByCode);
+                .expireAfterWrite(Duration.ofMinutes(10))
+                .build(key -> modalityRepository.findAll().stream()
+                        .collect(Collectors.toUnmodifiableMap(CreditModality::getCode, m -> m)));
         this.iofRules = Caffeine.newBuilder()
                 .expireAfterWrite(Duration.ofHours(1))
                 .build(key -> iofRuleRepository.findAllByOrderByFromDay());
@@ -61,7 +64,7 @@ public class SiteCaches {
     }
 
     public Optional<CreditModality> modality(String code) {
-        return modalities.get(code);
+        return Optional.ofNullable(modalities.get("all").get(code));
     }
 
     public List<IofRule> iofRules() {
