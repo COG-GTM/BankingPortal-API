@@ -52,6 +52,16 @@ The Banking Portal API provides a set of endpoints for managing user accounts, f
 3. Configure MySQL: Set up a MySQL database, create a copy of `application.properties.sample`, rename it `application.properties`, and update the properties as needed.
 4. Build and run the project: `mvn spring-boot:run`
 
+## Public-site BFF (demo)
+
+Public, unauthenticated endpoints for a fictional public-site demo (fictional data only):
+
+- `GET /api/site/home?segmento=varejo|prime|empresas`: banners, shortcuts, top offers, reference rates.
+- `GET /api/site/simulador?modalidade=pessoal|consignado|veiculo&valor=<R$>&prazo=<meses>`: Price-table credit simulation with IOF.
+- `GET /api/site/banners/{id}/texto-legal`: a banner's legal text (`text/plain`).
+
+Responses carry `X-Db-Queries` and `Server-Timing`. `site.cache.responses.enabled=false` turns off the home and simulation response caches. Benchmark a running app with `python3 scripts/site_bff_bench.py -n 400 -c 8 --json out.json`.
+
 ## Screenshots
 
 ![project](https://github.com/abhi9720/BankingPortal-API/assets/68281476/45bca1e0-0af2-4d63-a8d0-efd7b67df6bf)
