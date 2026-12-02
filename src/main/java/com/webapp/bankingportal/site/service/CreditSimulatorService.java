@@ -43,25 +43,30 @@ public class CreditSimulatorService {
         double principal = amount.doubleValue();
         double installment = principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -term));
 
+        // Every figure is rounded to cents before it is summed, so the schedule adds up to the totals.
+        BigDecimal payment = money(installment);
         List<Installment> schedule = new ArrayList<>(term);
-        double balance = principal;
-        double iofTotal = principal * IOF_FLAT_RATE.doubleValue();
+        BigDecimal balance = money(principal);
+        BigDecimal paid = BigDecimal.ZERO;
+        BigDecimal iofTotal = money(principal * IOF_FLAT_RATE.doubleValue());
         for (int n = 1; n <= term; n++) {
             int days = n * 30;
-            double interest = balance * monthlyRate;
-            double amortization = installment - interest;
-            balance = Math.max(0, balance - amortization);
+            BigDecimal interest = money(balance.doubleValue() * monthlyRate);
+            BigDecimal amortization = n == term ? balance : payment.subtract(interest).min(balance);
+            BigDecimal installmentPaid = interest.add(amortization);
+            balance = balance.subtract(amortization);
             val rule = applicableIof(iofRules, days)
                     .orElseThrow(() -> new IllegalStateException("Sem regra de IOF para " + days + " dias"));
-            double iof = amortization * rule.getDailyRate().doubleValue() * Math.min(days, IOF_MAX_DAYS);
-            iofTotal += iof;
-            schedule.add(new Installment(n, days, money(installment), money(interest), money(amortization),
-                    money(balance), money(iof)));
+            BigDecimal iof = money(amortization.doubleValue() * rule.getDailyRate().doubleValue()
+                    * Math.min(days, IOF_MAX_DAYS));
+            iofTotal = iofTotal.add(iof);
+            paid = paid.add(installmentPaid);
+            schedule.add(new Installment(n, days, installmentPaid, interest, amortization, balance, iof));
         }
 
         return new SimulationResponse(modality.getCode(), modality.getName(), money(principal), term,
-                percent(monthlyRate), percent(Math.pow(1 + monthlyRate, 12) - 1), money(installment),
-                money(iofTotal), money(installment * term + iofTotal), schedule);
+                percent(monthlyRate), percent(Math.pow(1 + monthlyRate, 12) - 1), payment,
+                iofTotal, paid.add(iofTotal), schedule);
     }
 
     static double monthlyRate(double cdiAnnualPercent, CreditModality modality) {
