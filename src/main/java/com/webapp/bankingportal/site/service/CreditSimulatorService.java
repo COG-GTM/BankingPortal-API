@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
@@ -29,11 +30,12 @@ public class CreditSimulatorService {
     private final SiteCaches caches;
 
     public SimulationResponse simulate(String modalityCode, BigDecimal amount, int term) {
-        val modality = caches.modality(modalityCode)
+        val modality = caches.modality(modalityCode.toLowerCase(Locale.ROOT))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Modalidade inválida"));
-        validate(modality, amount, term);
-        val key = modality.getCode() + ":" + amount.stripTrailingZeros().toPlainString() + ":" + term;
-        return caches.simulation(key, k -> compute(modality, amount, term));
+        val cents = amount.setScale(2, RoundingMode.HALF_EVEN);
+        validate(modality, cents, term);
+        val key = modality.getCode() + ":" + cents.toPlainString() + ":" + term;
+        return caches.simulation(key, k -> compute(modality, cents, term));
     }
 
     private SimulationResponse compute(CreditModality modality, BigDecimal amount, int term) {
