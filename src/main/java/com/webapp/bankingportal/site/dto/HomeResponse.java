@@ -13,7 +13,7 @@ public record HomeResponse(
         SimulatorDefaults simulador) {
 
     public record BannerDto(Long id, String campanha, String titulo, String subtitulo, String ctaLabel,
-            String ctaUrl, String imagemUrl, String textoLegal) {
+            String ctaUrl, String imagemUrl, String textoLegalUrl) {
     }
 
     public record ShortcutDto(String codigo, String nome, String icone, String url) {

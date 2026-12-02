@@ -1,11 +1,16 @@
 package com.webapp.bankingportal;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
+
+import com.jayway.jsonpath.JsonPath;
 
 @TestPropertySource(properties = {
         "site.downstream.rates-latency-ms=0",
@@ -24,7 +29,29 @@ public class SiteControllerTests extends BaseTest {
                 .andExpect(jsonPath("$.banners[0].campanha").value("CAMP-CREDITO-PESSOAL"))
                 .andExpect(jsonPath("$.atalhos.length()").value(8))
                 .andExpect(jsonPath("$.ofertas[0].codigo").value("OF-VAREJO-01"))
-                .andExpect(jsonPath("$.ofertas[0].tags.length()").value(4));
+                .andExpect(jsonPath("$.ofertas.length()").value(8))
+                .andExpect(jsonPath("$.ofertas[0].tags.length()").value(4))
+                .andExpect(jsonPath("$.banners[0].textoLegal").doesNotExist())
+                .andExpect(header().string("Cache-Control", "max-age=30, public"))
+                .andExpect(header().exists("ETag"));
+    }
+
+    @Test
+    public void test_home_revalidates_with_etag() throws Exception {
+        String etag = mockMvc.perform(get("/api/site/home"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("ETag");
+        mockMvc.perform(get("/api/site/home").header("If-None-Match", etag))
+                .andExpect(status().isNotModified());
+    }
+
+    @Test
+    public void test_banner_legal_text_is_served_separately() throws Exception {
+        String url = JsonPath.read(mockMvc.perform(get("/api/site/home"))
+                .andReturn().getResponse().getContentAsString(), "$.banners[0].textoLegalUrl");
+        mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(content().string(startsWith("Condições da campanha")));
     }
 
     @Test
@@ -44,7 +71,19 @@ public class SiteControllerTests extends BaseTest {
                 .andExpect(jsonPath("$.taxaMensal").value(3.7969))
                 .andExpect(jsonPath("$.iofTotal").value(287.18))
                 .andExpect(jsonPath("$.cronograma.length()").value(24))
-                .andExpect(jsonPath("$.cronograma[23].saldoDevedor").value(0.0));
+                .andExpect(jsonPath("$.cronograma[23].saldoDevedor").value(0.0))
+                .andExpect(header().string("Cache-Control", "max-age=300, public"));
+    }
+
+    @Test
+    public void test_simulator_repeat_is_served_from_cache_without_queries() throws Exception {
+        mockMvc.perform(get("/api/site/simulador")
+                .param("modalidade", "consignado").param("valor", "20000").param("prazo", "48"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/site/simulador")
+                .param("modalidade", "consignado").param("valor", "20000.00").param("prazo", "48"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Db-Queries", "0"));
     }
 
     @Test

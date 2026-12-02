@@ -4,18 +4,16 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.webapp.bankingportal.site.downstream.RatesClient;
 import com.webapp.bankingportal.site.dto.SimulationResponse;
 import com.webapp.bankingportal.site.dto.SimulationResponse.Installment;
 import com.webapp.bankingportal.site.entity.CreditModality;
-import com.webapp.bankingportal.site.repository.CreditModalityRepository;
-import com.webapp.bankingportal.site.repository.IofRuleRepository;
+import com.webapp.bankingportal.site.entity.IofRule;
 
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -28,17 +26,19 @@ public class CreditSimulatorService {
     static final BigDecimal IOF_FLAT_RATE = new BigDecimal("0.0038");
     static final int IOF_MAX_DAYS = 365;
 
-    private final RatesClient ratesClient;
-    private final CreditModalityRepository modalityRepository;
-    private final IofRuleRepository iofRuleRepository;
+    private final SiteCaches caches;
 
-    @Transactional(readOnly = true)
     public SimulationResponse simulate(String modalityCode, BigDecimal amount, int term) {
-        val modality = modalityRepository.findByCode(modalityCode)
+        val modality = caches.modality(modalityCode)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Modalidade inválida"));
         validate(modality, amount, term);
+        val key = modality.getCode() + ":" + amount.stripTrailingZeros().toPlainString() + ":" + term;
+        return caches.simulation(key, k -> compute(modality, amount, term));
+    }
 
-        val rates = ratesClient.getReferenceRates();
+    private SimulationResponse compute(CreditModality modality, BigDecimal amount, int term) {
+        val rates = caches.referenceRates();
+        val iofRules = caches.iofRules();
         double monthlyRate = monthlyRate(rates.cdiAnnual(), modality);
         double principal = amount.doubleValue();
         double installment = principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -term));
@@ -51,7 +51,7 @@ public class CreditSimulatorService {
             double interest = balance * monthlyRate;
             double amortization = installment - interest;
             balance = Math.max(0, balance - amortization);
-            val rule = iofRuleRepository.findApplicable(days)
+            val rule = applicableIof(iofRules, days)
                     .orElseThrow(() -> new IllegalStateException("Sem regra de IOF para " + days + " dias"));
             double iof = amortization * rule.getDailyRate().doubleValue() * Math.min(days, IOF_MAX_DAYS);
             iofTotal += iof;
@@ -67,6 +67,10 @@ public class CreditSimulatorService {
     static double monthlyRate(double cdiAnnualPercent, CreditModality modality) {
         double cdiMonthly = Math.pow(1 + cdiAnnualPercent / 100, 1.0 / 12) - 1;
         return cdiMonthly + modality.getMonthlySpread().doubleValue() / 100;
+    }
+
+    private static Optional<IofRule> applicableIof(List<IofRule> rules, int day) {
+        return rules.stream().filter(r -> day >= r.getFromDay() && day <= r.getToDay()).findFirst();
     }
 
     private static void validate(CreditModality modality, BigDecimal amount, int term) {
