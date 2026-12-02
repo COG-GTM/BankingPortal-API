@@ -118,6 +118,11 @@ public class SiteControllerTests extends BaseTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("<script>"))));
         mockMvc.perform(get("/api/site/banners/abc/texto-legal"))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/site/simulador").param("modalidade", "PESSOAL"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/site/banners/1/texto-legal").accept("application/json"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/plain"));
     }
 
     @Test
