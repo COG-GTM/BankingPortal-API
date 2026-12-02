@@ -2,13 +2,15 @@ package com.webapp.bankingportal.site.service;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.webapp.bankingportal.site.downstream.BannerCmsClient;
 import com.webapp.bankingportal.site.downstream.OffersEngineClient;
@@ -31,6 +33,7 @@ public class SiteHomeService {
 
     /** Offer cards rendered on the home page. */
     static final int HOME_OFFERS = 8;
+    static final Set<String> SEGMENTS = Set.of("varejo", "prime", "empresas");
     private static final long DOWNSTREAM_TIMEOUT_MS = 2_000;
 
     private final BannerCmsClient bannerCmsClient;
@@ -44,17 +47,20 @@ public class SiteHomeService {
     public SiteHomeService(BannerCmsClient bannerCmsClient, OffersEngineClient offersEngineClient,
             SiteBannerRepository bannerRepository, SiteProductRepository productRepository,
             SiteOfferRepository offerRepository, SiteCaches caches,
-            @Qualifier("siteDownstreamExecutor") Executor executor) {
+            SiteDownstreamPool downstreamPool) {
         this.bannerCmsClient = bannerCmsClient;
         this.offersEngineClient = offersEngineClient;
         this.bannerRepository = bannerRepository;
         this.productRepository = productRepository;
         this.offerRepository = offerRepository;
         this.caches = caches;
-        this.executor = executor;
+        this.executor = downstreamPool.executor();
     }
 
     public HomeResponse getHome(String segment) {
+        if (!SEGMENTS.contains(segment)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Segmento inválido");
+        }
         return caches.home(segment, this::buildHome);
     }
 
@@ -88,7 +94,7 @@ public class SiteHomeService {
     }
 
     public String getLegalText(Long bannerId) {
-        return bannerRepository.findById(bannerId).map(SiteBanner::getLegalText).orElse(null);
+        return bannerRepository.findByIdAndActiveTrue(bannerId).map(SiteBanner::getLegalText).orElse(null);
     }
 
     private <T> CompletableFuture<T> async(Supplier<T> call) {
