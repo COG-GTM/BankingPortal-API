@@ -79,7 +79,8 @@ def main():
 
     cold_home = fetch(f"{args.base}/api/site/home?segmento=varejo")[0]
     cold_sim = fetch(f"{args.base}/api/site/simulador?modalidade=pessoal&valor=10000&prazo=24")[0]
-    run("warmup", home[: args.warmup] + sim[: args.warmup], args.c)
+    if args.warmup > 0:
+        run("warmup", home[: args.warmup] + sim[: args.warmup], args.c)
 
     report = {
         "params": {"n": args.n, "concurrency": args.c, "warmup": args.warmup, "seed": args.seed},
