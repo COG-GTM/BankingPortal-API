@@ -95,7 +95,7 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 
 ### Credit simulator
 
-`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule at a monthly rate of the monthly-equivalent CDI (from the cached reference rates) plus the modality's `monthlySpread`, the daily IOF per installment (rate by `site_iof_rule` day band, days capped), plus a fixed IOF charged once on the principal. The fixed IOF is included in the IOF total and in the total paid (installments plus IOF total), but not in the installment rows. Values are rounded to cents before they are summed.
+`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment, with the last one paying off the remaining balance, so it can differ by a few cents) schedule at a monthly rate of the monthly-equivalent CDI (from the cached reference rates) plus the modality's `monthlySpread`, the daily IOF per installment (rate by `site_iof_rule` day band, days capped), plus a fixed IOF charged once on the principal. The fixed IOF is included in the IOF total and in the total paid (installments plus IOF total), but not in the installment rows. Values are rounded to cents before they are summed.
 
 ### Seed data
 

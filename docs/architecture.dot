@@ -52,6 +52,7 @@ digraph bankingportal {
   authctl -> authsvc;
   authctl -> caffeine1 [style=dashed];
   authsvc -> asyncx;
+  authsvc -> caffeine1 [style=dashed, label="OTP retry counts"];
   authsvc -> mysql [label="JPA"];
   asyncx -> ext;
 
@@ -63,7 +64,7 @@ digraph bankingportal {
   pool -> cms;
   pool -> offers;
   pool -> rates [label="via SiteCaches"];
-  caches -> rates [style=dashed, label="load on miss\n(request thread) + refresh"];
+  caches -> rates [style=dashed, label="load on miss (simulator: request thread;\nhome: pool worker) + refresh"];
   homesvc -> mysql [label="banners, shortcuts,\noffers (1 query each)"];
   caches -> mysql [style=dashed, label="modalities, IOF"];
   seeder -> mysql [style=dotted];
