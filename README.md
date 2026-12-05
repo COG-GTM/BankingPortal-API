@@ -54,11 +54,11 @@ See [docs/architecture.md](docs/architecture.md) for how the JWT-protected banki
 
 ## Installation and Setup
 
-Prerequisites: Java 17, Maven and MySQL 8. Redis (`spring.data.redis.*`) is configured but only used by `CacheService`, which no endpoint calls yet.
+Prerequisites: Java 17, Maven and MySQL 8. Redis (`spring.data.redis.*`) is configured but only used by `CacheService`, which no endpoint calls yet; without it the API still serves requests, but Actuator's Redis health check makes `/actuator/health` report DOWN.
 
 1. Clone the repository: `git clone https://github.com/COG-GTM/BankingPortal-API.git`
 2. Navigate to the project folder: `cd BankingPortal-API`
-3. Configure the app: copy `src/main/resources/application.properties.sample` to `src/main/resources/application.properties` and update the database, mail and geolocation settings. `jwt.secret` must be a Base64-encoded key of at least 64 bytes (for example `openssl rand -base64 64 | tr -d '\n'`).
+3. Configure the app: copy `src/main/resources/application.properties.sample` to `src/main/resources/application.properties` and update the database, mail and geolocation settings. Create the database named in `spring.datasource.url` (`bankingapp` in the sample) first; Hibernate creates the tables but not the database. `jwt.secret` must be a Base64-encoded key of at least 64 bytes (for example `openssl rand -base64 64 | tr -d '\n'`).
 4. Build and run the project: `mvn spring-boot:run` (the sample config listens on port 8180).
 
 ## Public-site BFF (demo)
