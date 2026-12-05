@@ -51,7 +51,7 @@ Services persist through Spring Data JPA repositories to MySQL (users, accounts,
 | `GET /api/site/simulador?modalidade=pessoal\|consignado\|veiculo&valor=<R$>&prazo=<meses>` (defaults `pessoal`, `10000`, `24`) | Price-table installment schedule, IOF and total paid | `public, max-age=300` |
 | `GET /api/site/banners/{id}/texto-legal` | the banner's legal text as `text/plain` | `public, max-age=3600` |
 
-Every successful response carries `X-Db-Queries` (SQL statements issued while the controller handles the request, counted by the Hibernate `StatementInspector` `QueryCounter`, reset at the start of the handler, so queries made earlier by `JwtAuthenticationFilter` for a request that sends a bearer token are not included) and `Server-Timing: app;dur=<ms>` (error responses from `SiteExceptionHandler` do not). `SitePerformanceConfig` adds a shallow ETag filter on `/api/site/*` (weak ETags, so `If-None-Match` returns 304) and turns on gzip for JSON responses over 1 KB unless `server.compression.*` is already set. `SiteExceptionHandler` applies only to `SiteController` and turns bad parameters into 400s and unknown errors into a generic 500 body.
+Every successful response carries `X-Db-Queries` (SQL statements issued while the controller handles the request, counted by the Hibernate `StatementInspector` `QueryCounter`, reset at the start of the handler, so queries made earlier by `JwtAuthenticationFilter` for a request that sends a bearer token are not included) and `Server-Timing: app;dur=<ms>` (error responses from `SiteExceptionHandler` do not). `SitePerformanceConfig` adds a shallow ETag filter on `/api/site/*` (weak ETags, so `If-None-Match` returns 304) and turns on server-wide gzip (every JSON response over 1 KB, auth API included) unless `server.compression.*` is already set. `SiteExceptionHandler` applies only to `SiteController` and turns bad parameters into 400s and unknown errors into a generic 500 body.
 
 ### Home aggregation
 
@@ -103,7 +103,7 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 
 ### Benchmark
 
-`scripts/site_bff_bench.py` (Python 3, standard library only) drives a running app at `http://localhost:8180` by default: it times one cold request per endpoint, warms up with a mix of both endpoints, then measures home requests and simulator requests in separate batches with gzip and reports p50/p95/p99 latency, mean response size and mean `X-Db-Queries` per endpoint.
+`scripts/site_bff_bench.py` (Python 3, standard library only) drives a running app at `http://localhost:8180` by default: it times one first request per endpoint (a cache miss only on a freshly started app, since it uses fixed inputs and does not clear the caches), warms up with a mix of both endpoints, then measures home requests and simulator requests in separate batches with gzip and reports p50/p95/p99 latency, mean response size and mean `X-Db-Queries` per endpoint.
 
 ```sh
 python3 scripts/site_bff_bench.py -n 400 -c 8 --json out.json

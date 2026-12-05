@@ -22,7 +22,7 @@ digraph bankingportal {
 
     subgraph cluster_site {
       label="Public-site BFF (com.webapp.bankingportal.site)"; style="rounded,filled"; fillcolor="#f2fbf2"; color="#7ab07a";
-      sitectl [label="SiteController /api/site\n(+ SiteExceptionHandler, ETag filter, gzip)\nX-Db-Queries, Server-Timing, Cache-Control"];
+      sitectl [label="SiteController /api/site\n(+ SiteExceptionHandler, ETag filter;\nserver-wide JSON gzip set in SitePerformanceConfig)\nX-Db-Queries, Server-Timing, Cache-Control"];
       homesvc [label="SiteHomeService\n(home aggregation)"];
       simsvc  [label="CreditSimulatorService\n(Price table + IOF)"];
       caches  [label="SiteCaches (Caffeine)\nhome 30 s, simulations 5 min,\nrates refresh 5 min, modalities, IOF rules", shape=cylinder];
