@@ -77,7 +77,7 @@ The tests set all three to 0.
 
 ### Thread pool
 
-`SiteDownstreamPool` owns a `ThreadPoolTaskExecutor` (`site-downstream-*`, 32 core / 64 max threads, queue 500). It is deliberately not an `Executor` bean, so Spring's `@Async` executor used for email and geolocation stays separate and slow downstreams cannot starve it (or the reverse).
+`SiteDownstreamPool` owns a `ThreadPoolTaskExecutor` (`site-downstream-*`, 32 core / 64 max threads, queue 500). It is deliberately not an `Executor` bean, so Spring's `@Async` executor used for email and geolocation stays separate and slow downstreams cannot starve it (or the reverse). Two paths share neither pool: the background reference-rates refresh in `SiteCaches` runs on Caffeine's default executor (`ForkJoinPool.commonPool()`), and the login notification schedules its email step there too (`thenComposeAsync` / `exceptionallyComposeAsync` with no executor), so a slow rates refresh and the email step compete for the common pool.
 
 ### Caches
 
