@@ -26,6 +26,15 @@ The Banking Portal API provides a set of endpoints for managing user accounts, f
 - Cash Deposit and Withdrawal: Users can deposit and withdraw cash from their accounts.
 - Fund Transfer: Users can transfer funds to other accounts within the system.
 - Transaction History: Users can view their transaction history.
+- Login and Password Reset by OTP: Users can log in with an emailed one-time password and reset a forgotten password; logins trigger an email notification with the caller's location.
+- Dashboard: Users can view their user and account details.
+- Public-site BFF (demo): unauthenticated home-page aggregation and credit simulator under `/api/site` (see below).
+
+## Architecture
+
+See [docs/architecture.md](docs/architecture.md) for how the JWT-protected banking API, the public-site BFF and its simulated downstreams fit together, with the diagram below (Graphviz source: [docs/architecture.dot](docs/architecture.dot)).
+
+![Architecture diagram](docs/architecture.svg)
 
 ## Technologies Used
 
@@ -41,26 +50,26 @@ The Banking Portal API provides a set of endpoints for managing user accounts, f
 
 - UI Fix for Dashboard Charts
 - Pagination in table
-- Save JWT Token in db and remove on logout
-- Email trigger on account login
 - Send Bank Statement on Email
 
 ## Installation and Setup
 
-1. Clone the repository: `git clone https://github.com/yourusername/banking-portal-api.git`
-2. Navigate to the project folder: `cd banking-portal-api`
-3. Configure MySQL: Set up a MySQL database, create a copy of `application.properties.sample`, rename it `application.properties`, and update the properties as needed.
-4. Build and run the project: `mvn spring-boot:run`
+Prerequisites: Java 17, Maven and MySQL 8. Redis (`spring.data.redis.*`) is configured but only used by `CacheService`, which no endpoint calls yet; without it the API still serves requests, but Actuator's Redis health check makes `/actuator/health` report DOWN.
+
+1. Clone the repository: `git clone https://github.com/COG-GTM/BankingPortal-API.git`
+2. Navigate to the project folder: `cd BankingPortal-API`
+3. Configure the app: copy `src/main/resources/application.properties.sample` to `src/main/resources/application.properties` and update the database, mail and geolocation settings. Create the database named in `spring.datasource.url` (`bankingapp` in the sample) first; Hibernate creates the tables but not the database. `jwt.secret` must be a Base64-encoded key of at least 64 bytes (for example `openssl rand -base64 64 | tr -d '\n'`).
+4. Build and run the project: `mvn spring-boot:run` (the sample config listens on port 8180).
 
 ## Public-site BFF (demo)
 
-Public, unauthenticated endpoints for a fictional public-site demo (fictional data only):
+Public, unauthenticated endpoints for a fictional public-site demo (fictional data only, seeded on first start). How the BFF aggregates its simulated downstreams, its thread pool and caches are described in [docs/architecture.md](docs/architecture.md#public-site-bff).
 
 - `GET /api/site/home?segmento=varejo|prime|empresas`: banners, shortcuts, top offers, reference rates.
 - `GET /api/site/simulador?modalidade=pessoal|consignado|veiculo&valor=<R$>&prazo=<meses>`: Price-table credit simulation with IOF.
 - `GET /api/site/banners/{id}/texto-legal`: a banner's legal text (`text/plain`).
 
-Responses carry `X-Db-Queries` and `Server-Timing`. `site.cache.responses.enabled=false` turns off the home and simulation response caches. Benchmark a running app with `python3 scripts/site_bff_bench.py -n 400 -c 8 --json out.json`.
+Successful responses carry `X-Db-Queries` and `Server-Timing`. `site.cache.responses.enabled=false` turns off the home and simulation response caches. Benchmark a running app with `python3 scripts/site_bff_bench.py -n 400 -c 8 --json out.json`.
 
 ## Screenshots
 

@@ -1,0 +1,71 @@
+// Source for architecture.svg / architecture.png. Re-render with:
+//   dot -Tsvg docs/architecture.dot -o docs/architecture.svg && dot -Tpng -Gdpi=110 docs/architecture.dot -o docs/architecture.png
+digraph bankingportal {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=18, labelloc=t, nodesep=0.35, ranksep=0.55, newrank=true,
+         label="BankingPortal-API: auth API, public-site BFF and downstreams"];
+  node  [shape=box, style="rounded,filled", fillcolor=white, fontname="DejaVu Sans", fontsize=16];
+  edge  [fontname="DejaVu Sans", fontsize=13, color="#555555"];
+
+  ui     [label="Banking Portal UI\n(separate repo, JWT client)", fillcolor="#e8eef7"];
+  site   [label="Public site / bench script\n(scripts/site_bff_bench.py)", fillcolor="#e8eef7"];
+
+    sec [label="Spring Boot app, one JVM (port 8180 in the sample config)\nSpring Security filter chain\nJwtAuthenticationFilter (stateless)\n/api/site/** and login/OTP routes permitted", fillcolor="#fff4d6"];
+
+    subgraph cluster_auth {
+      label="Auth / banking API"; style="rounded,filled"; fillcolor="#f4f8ff"; color="#7a9cc6";
+      authctl [label="UserController /api/users\nAuthController /api/auth\nAccountController /api/account\nDashboardController /api/dashboard"];
+      authsvc [label="User, Auth, Otp, Token,\nAccount, Transaction,\nDashboard services"];
+      asyncx  [label="@Async default executor\nEmailService, GeolocationService"];
+      caffeine1 [label="Caffeine CacheManager\notpAttempts only\n(idempotency cache not registered)", shape=cylinder];
+      {rank=same; authsvc; asyncx}
+    }
+
+    subgraph cluster_site {
+      label="Public-site BFF (com.webapp.bankingportal.site)"; style="rounded,filled"; fillcolor="#f2fbf2"; color="#7ab07a";
+      sitectl [label="SiteController /api/site\n(+ SiteExceptionHandler, ETag filter;\nserver-wide JSON gzip set in SitePerformanceConfig)\nX-Db-Queries, Server-Timing, Cache-Control"];
+      homesvc [label="SiteHomeService\n(home aggregation)"];
+      simsvc  [label="CreditSimulatorService\n(Price table + IOF)"];
+      caches  [label="SiteCaches (Caffeine)\nhome 30 s, simulations 5 min,\nrates refresh 5 min, modalities, IOF rules", shape=cylinder];
+      pool    [label="SiteDownstreamPool\nsite-downstream-* (32-64 threads,\nqueue 500)"];
+      seeder  [label="SiteDataSeeder\n(fictional data when\nsite_product is empty)"];
+      {rank=same; homesvc; simsvc}
+    }
+
+  subgraph cluster_down {
+    label="Simulated downstreams (in-process, Thread.sleep latency +/-20%, 5% doubled)"; style="rounded,dashed"; color="#b07a7a"; fontsize=15;
+    cms    [label="BannerCmsClient\n~180 ms: live campaigns", fillcolor="#fbeeee"];
+    offers [label="OffersEngineClient\n~260 ms: offer ranking", fillcolor="#fbeeee"];
+    rates  [label="RatesClient\n~220 ms: Selic / CDI / IPCA", fillcolor="#fbeeee"];
+    {rank=same; cms; offers; rates}
+  }
+
+  mysql [label="MySQL\nusers, accounts, transactions, tokens,\nOTP info + site_* tables", shape=cylinder, fillcolor="#eeeeee"];
+  redis [label="Redis\nCacheService (RedisTemplate,\nnot called by any endpoint yet)", shape=cylinder, fillcolor="#eeeeee"];
+  ext   [label="External services\nSMTP mail, IP geolocation API", fillcolor="#eeeeee"];
+  {rank=same; mysql; redis; ext}
+
+  authsvc -> sitectl [style=invis, weight=10];
+  ui -> sec [label="JWT bearer"];
+  site -> sec [label="anonymous GET"];
+  sec -> authctl;
+  sec -> sitectl [constraint=false];
+  authctl -> authsvc;
+  authctl -> caffeine1 [style=dashed];
+  authsvc -> asyncx;
+  authsvc -> caffeine1 [style=dashed, label="OTP retry counts"];
+  authsvc -> mysql [label="JPA"];
+  asyncx -> ext;
+
+  sitectl -> homesvc;
+  sitectl -> simsvc;
+  homesvc -> caches;
+  simsvc -> caches;
+  homesvc -> pool [label="fan-out\n(2 s timeout each)"];
+  pool -> cms;
+  pool -> offers;
+  pool -> rates [label="via SiteCaches"];
+  caches -> rates [style=dashed, label="load on miss (simulator: request thread;\nhome: pool worker) + refresh"];
+  homesvc -> mysql [label="banners, shortcuts,\noffers (1 query each)"];
+  caches -> mysql [style=dashed, label="modalities, IOF"];
+  seeder -> mysql [style=dotted];
+}
