@@ -24,7 +24,7 @@ dot -Tpng -Gdpi=110 docs/architecture.dot -o docs/architecture.png
 - A header that does not start with `Bearer `: rejected with 401.
 - A bearer token: validated by `TokenService` (signature, expiry, and that the token is still stored in the `token` table, so logout invalidates it), then the user is loaded into the security context.
 
-Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/users/login`, `/api/users/generate-otp`, `/api/users/verify-otp`, the three `/api/auth/password-reset*` routes, Swagger UI and `/v3/api-docs/**`, `/actuator/**`, and **`/api/site/**`**. Everything else needs a valid JWT.
+Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/users/login`, `/api/users/generate-otp`, `/api/users/verify-otp`, the three `/api/auth/password-reset*` routes, Swagger UI and `/v3/api-docs/**`, `/actuator/**`, and **`/api/site/**`**. `OPTIONS` requests (CORS preflights) are permitted on every path. Everything else needs a valid JWT.
 
 ## Auth / banking API
 
@@ -37,9 +37,9 @@ Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/u
 
 Services persist through Spring Data JPA repositories to MySQL (users, accounts, transactions, tokens, OTP info, password-reset tokens). Supporting pieces:
 
-- **Email and geolocation**: `EmailService` (Spring Mail over SMTP) and `GeolocationService` (an external IP geolocation API at `geo.api.url`) run on Spring's default `@Async` executor; login sends a notification email with the caller's location.
-- **Caffeine `CacheManager`** (`CacheConfig`): the `otpAttempts` cache (15 min, 100 entries), and the `@Cacheable` idempotency keys on `AccountController` deposit/withdraw/transfer.
-- **Redis** (`RedisConfig`, `CacheService`): a `RedisTemplate` with JSON values for keys defined in `CacheKeyType`. The app needs a Redis server at startup (`spring.data.redis.*`, default `localhost:6379`).
+- **Email and geolocation**: `EmailService` (Spring Mail over SMTP) and `GeolocationService` (an external IP geolocation API at `geo.api.url`) run on Spring's default `@Async` executor; a password login (`/api/users/login`) sends a notification email with the caller's location (OTP login does not).
+- **Caffeine `CacheManager`** (`CacheConfig`): registers only the `otpAttempts` cache (15 min, 100 entries). `AccountController`'s PIN, deposit, withdraw and transfer endpoints are annotated `@Cacheable("idempotency")`, but that cache is not registered, so on current `main` those calls fail with `Cannot find cache named 'idempotency'`.
+- **Redis** (`RedisConfig`, `CacheService`): a `RedisTemplate` with JSON values for keys defined in `CacheKeyType`, configured by `spring.data.redis.*` (default `localhost:6379`). No controller or service calls `CacheService` yet, so Redis is only exercised by its own tests.
 
 ## Public-site BFF
 
@@ -51,7 +51,7 @@ Services persist through Spring Data JPA repositories to MySQL (users, accounts,
 | `GET /api/site/simulador?modalidade=pessoal\|consignado\|veiculo&valor=<R$>&prazo=<meses>` (defaults `pessoal`, `10000`, `24`) | Price-table installment schedule, IOF and total paid | `public, max-age=300` |
 | `GET /api/site/banners/{id}/texto-legal` | the banner's legal text as `text/plain` | `public, max-age=3600` |
 
-Every response carries `X-Db-Queries` (SQL statements issued on the request thread, counted by the Hibernate `StatementInspector` `QueryCounter`) and `Server-Timing: app;dur=<ms>`. `SitePerformanceConfig` adds a shallow ETag filter on `/api/site/*` (weak ETags, so `If-None-Match` returns 304) and turns on gzip for JSON responses over 1 KB unless `server.compression.*` is already set. `SiteExceptionHandler` applies only to `SiteController` and turns bad parameters into 400s and unknown errors into a generic 500 body.
+Every successful response carries `X-Db-Queries` (SQL statements issued on the request thread, counted by the Hibernate `StatementInspector` `QueryCounter`) and `Server-Timing: app;dur=<ms>` (error responses from `SiteExceptionHandler` do not). `SitePerformanceConfig` adds a shallow ETag filter on `/api/site/*` (weak ETags, so `If-None-Match` returns 304) and turns on gzip for JSON responses over 1 KB unless `server.compression.*` is already set. `SiteExceptionHandler` applies only to `SiteController` and turns bad parameters into 400s and unknown errors into a generic 500 body.
 
 ### Home aggregation
 
@@ -65,7 +65,7 @@ So a cold home costs the slowest downstream (about 260 ms) plus three SQL querie
 
 ### Simulated downstreams
 
-`RatesClient` (core banking reference rates: Selic, CDI, IPCA), `BannerCmsClient` (marketing CMS) and `OffersEngineClient` (offer ranking) are in-process stand-ins for remote services. They return fixed fictional data after a `Thread.sleep` from `SimulatedLatency`: base latency ±20% jitter, and 5% of calls take up to twice the base. Base latencies are configurable:
+`RatesClient` (core banking reference rates: Selic, CDI, IPCA), `BannerCmsClient` (marketing CMS) and `OffersEngineClient` (offer ranking) are in-process stand-ins for remote services. They return fixed fictional data after a `Thread.sleep` from `SimulatedLatency`: base latency ±20% jitter, and 5% of calls have that jittered delay doubled (up to 2.4 times the base). Base latencies are configurable:
 
 | Property | Default |
 |---|---|
@@ -88,18 +88,18 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 | home responses | segment | 30 s, 16 entries | `SiteHomeService` build |
 | simulation responses | modality \| amount \| term | 5 min, 5,000 entries | `CreditSimulatorService` |
 | reference rates | single | refresh after 5 min, expire after 30 min | `RatesClient` |
-| credit modalities | single | 10 min | `credit_modality` table |
-| IOF rules | single | 1 h | `iof_rule` table |
+| credit modalities | single | 10 min | `site_credit_modality` table |
+| IOF rules | single | 1 h | `site_iof_rule` table |
 
 `site.cache.responses.enabled=false` turns off the two response caches (useful to benchmark the uncached path); the reference-data caches stay on.
 
 ### Credit simulator
 
-`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule from the modality's monthly rate, the IOF due per installment (daily rate by `iof_rule` day band, capped, plus the fixed additional rate) and the total paid. Values are rounded to cents before they are summed.
+`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule from the modality's monthly rate, the IOF due per installment (daily rate by `site_iof_rule` day band, capped, plus the fixed additional rate) and the total paid. Values are rounded to cents before they are summed.
 
 ### Seed data
 
-`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables (or empty them) to change the demo content.
+`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or empty all the `site_*` tables to re-seed (emptying only some leaves them empty, because the check is on `site_product`).
 
 ### Benchmark
 

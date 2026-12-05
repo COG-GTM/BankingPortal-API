@@ -16,7 +16,7 @@ digraph bankingportal {
       authctl [label="UserController /api/users\nAuthController /api/auth\nAccountController /api/account\nDashboardController /api/dashboard"];
       authsvc [label="User, Auth, Otp, Token,\nAccount, Transaction,\nDashboard services"];
       asyncx  [label="@Async default executor\nEmailService, GeolocationService"];
-      caffeine1 [label="Caffeine CacheManager\notpAttempts + @Cacheable idempotency", shape=cylinder];
+      caffeine1 [label="Caffeine CacheManager\notpAttempts only\n(idempotency cache not registered)", shape=cylinder];
       {rank=same; authsvc; asyncx}
     }
 
@@ -32,7 +32,7 @@ digraph bankingportal {
     }
 
   subgraph cluster_down {
-    label="Simulated downstreams (in-process, Thread.sleep latency +/-20%, 5% slow tail)"; style="rounded,dashed"; color="#b07a7a"; fontsize=15;
+    label="Simulated downstreams (in-process, Thread.sleep latency +/-20%, 5% doubled)"; style="rounded,dashed"; color="#b07a7a"; fontsize=15;
     cms    [label="BannerCmsClient\n~180 ms: live campaigns", fillcolor="#fbeeee"];
     offers [label="OffersEngineClient\n~260 ms: offer ranking", fillcolor="#fbeeee"];
     rates  [label="RatesClient\n~220 ms: Selic / CDI / IPCA", fillcolor="#fbeeee"];
@@ -40,7 +40,7 @@ digraph bankingportal {
   }
 
   mysql [label="MySQL\nusers, accounts, transactions, tokens,\nOTP info + site_* tables", shape=cylinder, fillcolor="#eeeeee"];
-  redis [label="Redis\nCacheService (RedisTemplate)", shape=cylinder, fillcolor="#eeeeee"];
+  redis [label="Redis\nCacheService (RedisTemplate,\nnot called by any endpoint yet)", shape=cylinder, fillcolor="#eeeeee"];
   ext   [label="External services\nSMTP mail, IP geolocation API", fillcolor="#eeeeee"];
   {rank=same; mysql; redis; ext}
 
@@ -53,7 +53,6 @@ digraph bankingportal {
   authctl -> caffeine1 [style=dashed];
   authsvc -> asyncx;
   authsvc -> mysql [label="JPA"];
-  authsvc -> redis [style=dashed];
   asyncx -> ext;
 
   sitectl -> homesvc;
