@@ -27,7 +27,7 @@ digraph bankingportal {
       simsvc  [label="CreditSimulatorService\n(Price table + IOF)"];
       caches  [label="SiteCaches (Caffeine)\nhome 30 s, simulations 5 min,\nrates refresh 5 min, modalities, IOF rules", shape=cylinder];
       pool    [label="SiteDownstreamPool\nsite-downstream-* (32-64 threads,\nqueue 500, 2 s timeout per call)"];
-      seeder  [label="SiteDataSeeder\n(fictional data on empty DB)"];
+      seeder  [label="SiteDataSeeder\n(fictional data when\nsite_product is empty)"];
       {rank=same; homesvc; simsvc}
     }
 
