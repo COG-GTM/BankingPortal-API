@@ -30,7 +30,7 @@ Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/u
 
 | Controller | Base path | Purpose |
 |---|---|---|
-| `UserController` | `/api/users` | register, login, OTP generate/verify, get/update user, logout |
+| `UserController` | `/api/users` | register, login, OTP generate/verify, update user, logout |
 | `AuthController` | `/api/auth` | password reset by OTP |
 | `AccountController` | `/api/account` | PIN check/create/update, deposit, withdraw, fund transfer, transactions |
 | `DashboardController` | `/api/dashboard` | user and account details |
@@ -38,8 +38,8 @@ Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/u
 Services persist through Spring Data JPA repositories to MySQL (users, accounts, transactions, tokens, OTP info, password-reset tokens). Supporting pieces:
 
 - **Email and geolocation**: `EmailService` (Spring Mail over SMTP) and `GeolocationService` (an external IP geolocation API at `geo.api.url`) run on Spring's default `@Async` executor; a password login (`/api/users/login`) sends a notification email with the caller's location (OTP login does not).
-- **Caffeine `CacheManager`** (`CacheConfig`): registers only the `otpAttempts` cache (15 min, 100 entries). `AccountController`'s PIN, deposit, withdraw and transfer endpoints are annotated `@Cacheable("idempotency")`, but that cache is not registered, so on current `main` those calls fail with `Cannot find cache named 'idempotency'`.
-- **Redis** (`RedisConfig`, `CacheService`): a `RedisTemplate` with JSON values for keys defined in `CacheKeyType`, configured by `spring.data.redis.*` (default `localhost:6379`). No controller or service calls `CacheService` yet, so Redis is only exercised by its own tests.
+- **Caffeine `CacheManager`** (`CacheConfig`): registers only the `otpAttempts` cache (15 min, 100 entries). `AccountController`'s PIN create/update, deposit, withdraw and fund-transfer endpoints are annotated `@Cacheable("idempotency")`, but that cache is not registered, so on current `main` those calls fail with `Cannot find cache named 'idempotency'`.
+- **Redis** (`RedisConfig`, `CacheService`): a `RedisTemplate` with JSON values for keys defined in `CacheKeyType`, configured by `spring.data.redis.*` (default `localhost:6379`). No controller or service calls `CacheService` yet, so Redis is only exercised by its own tests; Actuator's Redis health check still makes `/actuator/health` report DOWN when Redis is unreachable.
 
 ## Public-site BFF
 
@@ -51,7 +51,7 @@ Services persist through Spring Data JPA repositories to MySQL (users, accounts,
 | `GET /api/site/simulador?modalidade=pessoal\|consignado\|veiculo&valor=<R$>&prazo=<meses>` (defaults `pessoal`, `10000`, `24`) | Price-table installment schedule, IOF and total paid | `public, max-age=300` |
 | `GET /api/site/banners/{id}/texto-legal` | the banner's legal text as `text/plain` | `public, max-age=3600` |
 
-Every successful response carries `X-Db-Queries` (SQL statements issued while the controller handles the request, counted by the Hibernate `StatementInspector` `QueryCounter`, reset at the start of the handler, so queries made earlier by `JwtAuthenticationFilter` for a request that sends a bearer token are not included) and `Server-Timing: app;dur=<ms>` (error responses from `SiteExceptionHandler` do not). `SitePerformanceConfig` adds a shallow ETag filter on `/api/site/*` (weak ETags, so `If-None-Match` returns 304) and turns on server-wide gzip (every JSON response over 1 KB, auth API included) unless `server.compression.*` is already set. `SiteExceptionHandler` applies only to `SiteController` and turns bad parameters into 400s and unknown errors into a generic 500 body.
+Every successful response carries `X-Db-Queries` (SQL statements issued while the controller handles the request, counted by the Hibernate `StatementInspector` `QueryCounter`, reset at the start of the handler, so queries made earlier by `JwtAuthenticationFilter` for a request that sends a bearer token are not included) and `Server-Timing: app;dur=<ms>` (error responses from `SiteExceptionHandler` do not). `SitePerformanceConfig` adds a shallow ETag filter on `/api/site/*` (weak ETags, so `If-None-Match` returns 304) and turns on server-wide gzip (every JSON response over 1 KB, auth API included, for clients that send `Accept-Encoding: gzip`) unless `server.compression.*` is already set. `SiteExceptionHandler` applies only to `SiteController` and turns bad parameters into 400s and unknown errors into a generic 500 body.
 
 ### Home aggregation
 
@@ -95,7 +95,7 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 
 ### Credit simulator
 
-`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule at a monthly rate of the monthly-equivalent CDI (from the cached reference rates) plus the modality's `monthlySpread`, the daily IOF per installment (rate by `site_iof_rule` day band, days capped), plus a fixed IOF charged once on the principal and added only to the IOF total, not to the installment rows and the total paid. Values are rounded to cents before they are summed.
+`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule at a monthly rate of the monthly-equivalent CDI (from the cached reference rates) plus the modality's `monthlySpread`, the daily IOF per installment (rate by `site_iof_rule` day band, days capped), plus a fixed IOF charged once on the principal. The fixed IOF is included in the IOF total and in the total paid (installments plus IOF total), but not in the installment rows. Values are rounded to cents before they are summed.
 
 ### Seed data
 
