@@ -24,7 +24,7 @@ dot -Tpng -Gdpi=110 docs/architecture.dot -o docs/architecture.png
 - A header that does not start with `Bearer `: rejected with 401.
 - A bearer token: validated by `TokenService` (signature, expiry, and that the token is still stored in the `token` table, so logout invalidates it), then the user is loaded into the security context.
 
-Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/users/login`, `/api/users/generate-otp`, `/api/users/verify-otp`, the three `/api/auth/password-reset*` routes, Swagger UI and `/v3/api-docs/**`, `/actuator/**`, and **`/api/site/**`**. `OPTIONS` requests (CORS preflights) are permitted on every path. Everything else needs a valid JWT.
+Routes permitted without a token (`PUBLIC_URLS`): `/api/users/register`, `/api/users/login`, `/api/users/generate-otp`, `/api/users/verify-otp`, the three `/api/auth/password-reset*` routes, Swagger UI and `/v3/api-docs/**`, `/actuator/**`, and **`/api/site/**`**. `OPTIONS` requests (CORS preflights) are permitted on every path, and Spring Security's `LogoutFilter` answers `/logout` (where `/api/users/logout` redirects after revoking the token) before the authorization rules. Everything else needs a valid JWT.
 
 ## Auth / banking API
 
@@ -99,7 +99,7 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 
 ### Seed data
 
-`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or empty all the `site_*` tables to re-seed. The check is only on `site_product`: emptying other tables alone leaves them empty, and emptying products while keeping the credit modalities makes the re-seed insert duplicate modality codes and startup fail.
+`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or empty all the `site_*` tables to re-seed (children first because of the foreign keys: `site_offer_tag`, `site_offer`, then `site_product`, `site_banner`, `site_credit_modality`, `site_iof_rule`). The check is only on `site_product`: emptying other tables alone leaves them empty, and emptying products while keeping the credit modalities makes the re-seed insert duplicate modality codes and startup fail.
 
 ### Benchmark
 
