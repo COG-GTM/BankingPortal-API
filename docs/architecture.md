@@ -95,15 +95,15 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 
 ### Credit simulator
 
-`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule at a monthly rate of the monthly-equivalent CDI (from the cached reference rates) plus the modality's `monthlySpread`, the IOF due per installment (daily rate by `site_iof_rule` day band, capped, plus the fixed additional rate) and the total paid. Values are rounded to cents before they are summed.
+`CreditSimulatorService.simulate(modality, amount, term)` lowercases the modality and rounds the amount to cents before building the cache key, checks the amount and term against the modality's limits (400 when out of range or unknown), then computes a Price-table (constant installment) schedule at a monthly rate of the monthly-equivalent CDI (from the cached reference rates) plus the modality's `monthlySpread`, the daily IOF per installment (rate by `site_iof_rule` day band, days capped), plus a fixed IOF charged once on the principal and added only to the IOF total, not to the installment rows and the total paid. Values are rounded to cents before they are summed.
 
 ### Seed data
 
-`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or empty all the `site_*` tables to re-seed (emptying only some leaves them empty, because the check is on `site_product`).
+`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or empty all the `site_*` tables to re-seed. The check is only on `site_product`: emptying other tables alone leaves them empty, and emptying products while keeping the credit modalities makes the re-seed insert duplicate modality codes and startup fail.
 
 ### Benchmark
 
-`scripts/site_bff_bench.py` (Python 3, standard library only) drives a running app at `http://localhost:8180` by default: it warms up, then sends a mix of home and simulator requests with gzip and reports p50/p95/p99 latency, mean response size and mean `X-Db-Queries` per endpoint.
+`scripts/site_bff_bench.py` (Python 3, standard library only) drives a running app at `http://localhost:8180` by default: it times one cold request per endpoint, warms up with a mix of both endpoints, then measures home requests and simulator requests in separate batches with gzip and reports p50/p95/p99 latency, mean response size and mean `X-Db-Queries` per endpoint.
 
 ```sh
 python3 scripts/site_bff_bench.py -n 400 -c 8 --json out.json

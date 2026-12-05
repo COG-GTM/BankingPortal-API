@@ -63,7 +63,7 @@ digraph bankingportal {
   pool -> cms;
   pool -> offers;
   pool -> rates [label="via SiteCaches"];
-  caches -> rates [style=dashed, label="refresh"];
+  caches -> rates [style=dashed, label="load on miss\n(request thread) + refresh"];
   homesvc -> mysql [label="banners, shortcuts,\noffers (1 query each)"];
   caches -> mysql [style=dashed, label="modalities, IOF"];
   seeder -> mysql [style=dotted];
