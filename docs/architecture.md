@@ -61,7 +61,7 @@ Every successful response carries `X-Db-Queries` (SQL statements issued while th
 2. On the request thread, reads shortcuts (`site_product`), then the active banners for the returned campaigns, then the segment's offers for the top 8 ranked codes, keeping the ranking order.
 3. Joins the futures and returns `HomeResponse`.
 
-So a cold home costs the slowest downstream (about 260 ms) plus three SQL queries; a warm one is a cache hit with zero queries.
+So a cold home costs about the slowest downstream (offers, about 260 ms) plus the offers query: the shortcuts query runs while the downstream calls are in flight and the banners query once the faster CMS call returns. It issues three SQL queries in total; a warm home is a cache hit with zero queries.
 
 ### Simulated downstreams
 
