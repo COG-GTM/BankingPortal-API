@@ -99,7 +99,7 @@ All BFF caches are Caffeine caches in `SiteCaches`, local to the JVM:
 
 ### Seed data
 
-`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or empty all the `site_*` tables to re-seed (children first because of the foreign keys: `site_offer_tag`, `site_offer`, then `site_product`, `site_banner`, `site_credit_modality`, `site_iof_rule`) and restart the app, since the seeder only runs at startup. The check is only on `site_product`: emptying other tables alone leaves them empty, and emptying products while keeping the credit modalities makes the re-seed insert duplicate modality codes and startup fail.
+`SiteDataSeeder` is an `ApplicationRunner` that, when `site_product` is empty, inserts fictional products, banners, per-segment offers with tags, the `pessoal` / `consignado` / `veiculo` credit modalities and the IOF day bands. It never runs again once data exists, so edit those tables to change the demo content, or delete all rows from the `site_*` tables to re-seed (with `DELETE`, since MySQL refuses `TRUNCATE` on a table other tables reference; children first because of the foreign keys: `site_offer_tag`, `site_offer`, then `site_product`, `site_banner`, `site_credit_modality`, `site_iof_rule`) and restart the app, since the seeder only runs at startup. The check is only on `site_product`: emptying other tables alone leaves them empty, and emptying products while keeping the credit modalities makes the re-seed insert duplicate modality codes and startup fail.
 
 ### Benchmark
 
