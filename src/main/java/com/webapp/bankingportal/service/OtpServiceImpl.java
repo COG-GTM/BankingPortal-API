@@ -1,12 +1,21 @@
 package com.webapp.bankingportal.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Random;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 
 import com.webapp.bankingportal.entity.OtpInfo;
 import com.webapp.bankingportal.exception.AccountDoesNotExistException;
@@ -27,6 +36,16 @@ public class OtpServiceImpl implements OtpService {
     public static final int OTP_EXPIRY_MINUTES = 5;
     public static final int OTP_RESET_WAITING_TIME_MINUTES = 10;
     public static final int OTP_RETRY_LIMIT_WINDOW_MINUTES = 15;
+    public static final int OTP_MAX_VERIFICATION_ATTEMPTS = 5;
+    public static final int OTP_MAX_FAILED_VERIFICATIONS_PER_CLIENT = 10;
+    public static final int OTP_CLIENT_LOCKOUT_MINUTES = 15;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final Cache<String, Integer> failedVerificationsByClient = Caffeine.newBuilder()
+            .expireAfterWrite(OTP_CLIENT_LOCKOUT_MINUTES, TimeUnit.MINUTES)
+            .maximumSize(100_000)
+            .build();
 
     private final CacheManager cacheManager;
     private final EmailService emailService;
@@ -51,6 +70,18 @@ public class OtpServiceImpl implements OtpService {
 
         if (isOtpExpired(existingOtpInfo)) {
             return generateNewOTP(accountNumber);
+        }
+
+        // Existing OTP was already used or locked after too many verification attempts
+        if (existingOtpInfo.getOtp() == null
+                || existingOtpInfo.getVerificationAttempts() >= OTP_MAX_VERIFICATION_ATTEMPTS) {
+            val otp = String.valueOf(100_000 + SECURE_RANDOM.nextInt(900_000));
+            existingOtpInfo.setOtp(otp);
+            existingOtpInfo.setVerificationAttempts(0);
+            existingOtpInfo.setGeneratedAt(LocalDateTime.now());
+            otpInfoRepository.save(existingOtpInfo);
+            incrementOtpAttempts(accountNumber);
+            return otp;
         }
 
         // Existing OTP is not expired
@@ -134,9 +165,7 @@ public class OtpServiceImpl implements OtpService {
     }
 
     private String generateNewOTP(String accountNumber) {
-        val random = new Random();
-        val otpValue = 100_000 + random.nextInt(900_000);
-        val otp = String.valueOf(otpValue);
+        val otp = String.valueOf(100_000 + SECURE_RANDOM.nextInt(900_000));
 
         otpInfoRepository.save(new OtpInfo(accountNumber, otp, LocalDateTime.now()));
 
@@ -150,13 +179,56 @@ public class OtpServiceImpl implements OtpService {
     }
 
     @Override
+    @Transactional(noRollbackFor = InvalidOtpException.class)
     public boolean validateOTP(String accountNumber, String otp) {
-        val otpInfo = otpInfoRepository.findByAccountNumberAndOtp(accountNumber, otp);
-        if (otpInfo == null) {
-            throw new InvalidOtpException(ApiMessages.OTP_INVALID_ERROR.getMessage());
+        val clientAddress = getClientAddress();
+        val clientFailures = clientAddress == null ? null : failedVerificationsByClient.getIfPresent(clientAddress);
+        if (clientFailures != null && clientFailures >= OTP_MAX_FAILED_VERIFICATIONS_PER_CLIENT) {
+            throw new OtpRetryLimitExceededException(String.format(
+                    ApiMessages.OTP_VERIFICATION_LIMIT_EXCEEDED.getMessage(), OTP_CLIENT_LOCKOUT_MINUTES));
         }
 
-        return !isOtpExpired(otpInfo);
+        val otpInfo = otpInfoRepository.findByAccountNumber(accountNumber);
+        if (otpInfo == null || otpInfo.getOtp() == null) {
+            throw rejectVerification(clientAddress);
+        }
+
+        // Leave expired rows for generateOTP to replace so its generation limit still applies
+        if (otpInfo.getGeneratedAt().isBefore(LocalDateTime.now().minusMinutes(OTP_EXPIRY_MINUTES))) {
+            return false;
+        }
+
+        // Reserve the attempt atomically so concurrent guesses cannot exceed the limit
+        val storedOtp = otpInfo.getOtp();
+        if (otpInfoRepository.reserveVerificationAttempt(otpInfo.getId(), storedOtp,
+                OTP_MAX_VERIFICATION_ATTEMPTS) == 0) {
+            throw rejectVerification(clientAddress);
+        }
+
+        val matches = MessageDigest.isEqual(
+                storedOtp.getBytes(StandardCharsets.UTF_8), otp.getBytes(StandardCharsets.UTF_8));
+        if (!matches || otpInfoRepository.consumeOtp(otpInfo.getId(), storedOtp) == 0) {
+            throw rejectVerification(clientAddress);
+        }
+
+        return true;
+    }
+
+    private InvalidOtpException rejectVerification(String clientAddress) {
+        if (clientAddress != null) {
+            failedVerificationsByClient.asMap().merge(clientAddress, 1, Integer::sum);
+        }
+
+        return new InvalidOtpException(ApiMessages.OTP_INVALID_ERROR.getMessage());
+    }
+
+    private String getClientAddress() {
+        val attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes servletAttributes) {
+            return servletAttributes.getRequest().getRemoteAddr();
+        }
+
+        return null;
     }
 
     private boolean isOtpExpired(OtpInfo otpInfo) {
