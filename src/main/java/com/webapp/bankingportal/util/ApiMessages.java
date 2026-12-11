@@ -24,6 +24,7 @@ public enum ApiMessages {
     OTP_MISSING_ERROR("Missing OTP"),
     OTP_SENT_FAILURE("{\"message\": \"Failed to send OTP to: %s\"}"),
     OTP_SENT_SUCCESS("{\"message\": \"OTP sent successfully to: %s\"}"),
+    OTP_VERIFICATION_LIMIT_EXCEEDED("Too many failed OTP attempts. Please try again after %d minutes"),
     PASSWORD_CONTAINS_WHITESPACE_ERROR("Password cannot contain any whitespace characters"),
     PASSWORD_EMPTY_ERROR("Password cannot be empty"),
     PASSWORD_INVALID_ERROR("Invalid password"),
