@@ -642,6 +642,7 @@ public class UserControllerTests extends BaseTest {
     public void test_register_user_with_existing_user_id_does_not_overwrite_existing_user() throws Exception {
         val victim = createAndRegisterUser();
         val victimId = userRepository.findByEmail(victim.getEmail()).get().getId();
+        val victimAccount = userRepository.findById(victimId).get().getAccount();
 
         val attacker = createUser();
         val payload = new HashMap<String, Object>();
@@ -652,6 +653,10 @@ public class UserControllerTests extends BaseTest {
         payload.put("countryCode", attacker.getCountryCode());
         payload.put("phoneNumber", attacker.getPhoneNumber());
         payload.put("address", attacker.getAddress());
+        payload.put("account", Map.of(
+                "id", victimAccount.getId(),
+                "accountNumber", victimAccount.getAccountNumber(),
+                "balance", 1000000.0));
 
         mockMvc.perform(MockMvcRequestBuilders
                 .post("/api/users/register")
@@ -668,6 +673,8 @@ public class UserControllerTests extends BaseTest {
         Assertions.assertNotEquals(victimId, storedAttacker.getId());
         Assertions.assertNotEquals(storedVictim.getAccount().getAccountNumber(),
                 storedAttacker.getAccount().getAccountNumber());
+        Assertions.assertEquals(victimId, storedVictim.getAccount().getUser().getId());
+        Assertions.assertEquals(0.0, storedAttacker.getAccount().getBalance());
     }
 
     @Test
