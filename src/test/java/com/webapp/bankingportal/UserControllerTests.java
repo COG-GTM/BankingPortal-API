@@ -713,8 +713,9 @@ public class UserControllerTests extends BaseTest {
         Assertions.assertEquals(pin, storedAccount.getPin());
         Assertions.assertEquals(userId, storedAccount.getUser().getId());
         Assertions.assertNull(accountRepository.findByAccountNumber("ZZZZZZ"));
-        Assertions.assertEquals(updatedUser.getEmail(),
-                userRepository.findById(userId).get().getEmail());
+        val storedUser = userRepository.findById(userId).get();
+        Assertions.assertEquals(updatedUser.getEmail(), storedUser.getEmail());
+        Assertions.assertTrue(passwordEncoder.matches(userDetails.get("password"), storedUser.getPassword()));
     }
 
     @Test
