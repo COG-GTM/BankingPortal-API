@@ -32,7 +32,7 @@ public class ValidationUtil {
             new InternetAddress(identifier).validate();
             return true;
         } catch (AddressException e) {
-            log.warn("Invalid email address: {}", identifier);
+            log.warn("Invalid email address: {}", identifier.replaceAll("[\\r\\n]", "_"));
         }
 
         return false;
