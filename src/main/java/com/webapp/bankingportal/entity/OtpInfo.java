@@ -2,6 +2,8 @@ package com.webapp.bankingportal.entity;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.ColumnDefault;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -30,6 +32,7 @@ public class OtpInfo {
     private LocalDateTime generatedAt;
 
     @Column(nullable = false)
+    @ColumnDefault("0")
     private int verificationAttempts;
 
     public OtpInfo(String accountNumber, String otp, LocalDateTime generatedAt) {
