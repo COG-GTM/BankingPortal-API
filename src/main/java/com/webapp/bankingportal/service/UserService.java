@@ -6,6 +6,8 @@ import org.springframework.web.servlet.ModelAndView;
 import com.webapp.bankingportal.dto.LoginRequest;
 import com.webapp.bankingportal.dto.OtpRequest;
 import com.webapp.bankingportal.dto.OtpVerificationRequest;
+import com.webapp.bankingportal.dto.RegisterUserRequest;
+import com.webapp.bankingportal.dto.UpdateUserRequest;
 import com.webapp.bankingportal.entity.User;
 import com.webapp.bankingportal.exception.InvalidTokenException;
 
@@ -13,7 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 public interface UserService {
 
-    public ResponseEntity<String> registerUser(User user);
+    public ResponseEntity<String> registerUser(RegisterUserRequest registerUserRequest);
 
     public ResponseEntity<String> login(LoginRequest loginRequest, HttpServletRequest request)
             throws InvalidTokenException;
@@ -23,7 +25,7 @@ public interface UserService {
     public ResponseEntity<String> verifyOtpAndLogin(OtpVerificationRequest otpVerificationRequest)
             throws InvalidTokenException;
 
-    public ResponseEntity<String> updateUser(User user);
+    public ResponseEntity<String> updateUser(UpdateUserRequest updateUserRequest);
 
     public ModelAndView logout(String token) throws InvalidTokenException;
 

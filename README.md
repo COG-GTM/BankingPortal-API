@@ -52,6 +52,11 @@ The Banking Portal API provides a set of endpoints for managing user accounts, f
 3. Configure MySQL: Set up a MySQL database, create a copy of `application.properties.sample`, rename it `application.properties`, and update the properties as needed.
 4. Build and run the project: `mvn spring-boot:run`
 
+## User registration and profile update
+
+- `POST /api/users/register` accepts only `name`, `email`, `countryCode`, `phoneNumber`, `address` and `password`. A new user and account are always created; `id`, `account` and any other fields in the body are ignored.
+- `POST /api/users/update` (authenticated) accepts the same fields. `password` must be the current password and is used only to authenticate the request; it does not change the password. `id`, `account` and any other fields in the body are ignored, so the user's identity, account number, balance and PIN cannot be changed through this endpoint.
+
 ## Public-site BFF (demo)
 
 Public, unauthenticated endpoints for a fictional public-site demo (fictional data only):

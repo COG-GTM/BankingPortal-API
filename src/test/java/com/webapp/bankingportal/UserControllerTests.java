@@ -1,5 +1,8 @@
 package com.webapp.bankingportal;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.hamcrest.core.StringContains;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -10,6 +13,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 import com.jayway.jsonpath.JsonPath;
+import com.webapp.bankingportal.repository.AccountRepository;
 
 import com.webapp.bankingportal.dto.LoginRequest;
 import com.webapp.bankingportal.dto.OtpRequest;
@@ -25,6 +29,9 @@ public class UserControllerTests extends BaseTest {
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private AccountRepository accountRepository;
 
     @Test
     public void test_register_user_with_valid_details() throws Exception {
@@ -629,6 +636,85 @@ public class UserControllerTests extends BaseTest {
                         .value(updatedUser.getAddress()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.phoneNumber")
                         .value(updatedUser.getPhoneNumber()));
+    }
+
+    @Test
+    public void test_register_user_with_existing_user_id_does_not_overwrite_existing_user() throws Exception {
+        val victim = createAndRegisterUser();
+        val victimId = userRepository.findByEmail(victim.getEmail()).get().getId();
+
+        val attacker = createUser();
+        val payload = new HashMap<String, Object>();
+        payload.put("id", victimId);
+        payload.put("name", attacker.getName());
+        payload.put("password", attacker.getPassword());
+        payload.put("email", attacker.getEmail());
+        payload.put("countryCode", attacker.getCountryCode());
+        payload.put("phoneNumber", attacker.getPhoneNumber());
+        payload.put("address", attacker.getAddress());
+
+        mockMvc.perform(MockMvcRequestBuilders
+                .post("/api/users/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JsonUtil.toJson(payload)))
+                .andExpect(MockMvcResultMatchers.status().isOk());
+
+        val storedVictim = userRepository.findById(victimId).get();
+        Assertions.assertEquals(victim.getEmail(), storedVictim.getEmail());
+        Assertions.assertTrue(passwordEncoder.matches(victim.getPassword(), storedVictim.getPassword()));
+        Assertions.assertFalse(passwordEncoder.matches(attacker.getPassword(), storedVictim.getPassword()));
+
+        val storedAttacker = userRepository.findByEmail(attacker.getEmail()).get();
+        Assertions.assertNotEquals(victimId, storedAttacker.getId());
+        Assertions.assertNotEquals(storedVictim.getAccount().getAccountNumber(),
+                storedAttacker.getAccount().getAccountNumber());
+    }
+
+    @Test
+    public void test_update_user_ignores_id_and_account_in_request() throws Exception {
+        val userDetails = createAndLoginUser();
+        val accountNumber = userDetails.get("accountNumber");
+        val account = accountRepository.findByAccountNumber(accountNumber);
+        val accountId = account.getId();
+        val userId = account.getUser().getId();
+        val balance = account.getBalance();
+        val pin = account.getPin();
+
+        val updatedUser = createUser();
+        val payload = new HashMap<String, Object>();
+        payload.put("id", userId + 1000);
+        payload.put("name", updatedUser.getName());
+        payload.put("password", userDetails.get("password"));
+        payload.put("email", updatedUser.getEmail());
+        payload.put("countryCode", userDetails.get("countryCode"));
+        payload.put("phoneNumber", getRandomPhoneNumber(userDetails.get("countryCode")));
+        payload.put("address", updatedUser.getAddress());
+        payload.put("account", Map.of(
+                "id", accountId,
+                "accountNumber", "999999",
+                "balance", 1000000.0,
+                "pin", "1234"));
+
+        mockMvc.perform(MockMvcRequestBuilders
+                .post("/api/users/update")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + userDetails.get("token"))
+                .content(JsonUtil.toJson(payload)))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.name")
+                        .value(updatedUser.getName()))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.accountNumber")
+                        .value(accountNumber));
+
+        val storedAccount = accountRepository.findByAccountNumber(accountNumber);
+        Assertions.assertNotNull(storedAccount);
+        Assertions.assertEquals(accountId, storedAccount.getId());
+        Assertions.assertEquals(balance, storedAccount.getBalance());
+        Assertions.assertEquals(pin, storedAccount.getPin());
+        Assertions.assertEquals(userId, storedAccount.getUser().getId());
+        Assertions.assertNull(accountRepository.findByAccountNumber("999999"));
+        Assertions.assertEquals(updatedUser.getEmail(),
+                userRepository.findById(userId).get().getEmail());
     }
 
     @Test
