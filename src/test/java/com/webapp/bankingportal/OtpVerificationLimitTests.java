@@ -1,6 +1,10 @@
 package com.webapp.bankingportal;
 
+import java.time.LocalDateTime;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -8,6 +12,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 import com.webapp.bankingportal.dto.OtpRequest;
 import com.webapp.bankingportal.dto.OtpVerificationRequest;
+import com.webapp.bankingportal.repository.OtpInfoRepository;
 import com.webapp.bankingportal.service.OtpServiceImpl;
 import com.webapp.bankingportal.util.ApiMessages;
 import com.webapp.bankingportal.util.JsonUtil;
@@ -20,6 +25,9 @@ public class OtpVerificationLimitTests extends BaseTest {
     private static final String LOGIN_VERIFY_OTP_URL = "/api/users/verify-otp";
     private static final String RESET_SEND_OTP_URL = "/api/auth/password-reset/send-otp";
     private static final String RESET_VERIFY_OTP_URL = "/api/auth/password-reset/verify-otp";
+
+    @Autowired
+    private OtpInfoRepository otpInfoRepository;
 
     private String sendOtp(String sendOtpUrl, String clientAddress, String accountNumber) throws Exception {
         mockMvc.perform(MockMvcRequestBuilders
@@ -152,6 +160,24 @@ public class OtpVerificationLimitTests extends BaseTest {
 
         verifyOtp(RESET_VERIFY_OTP_URL, faker.internet().ipV4Address(), victimAccountNumber, victimOtp)
                 .andExpect(MockMvcResultMatchers.status().isOk());
+    }
+
+    @Test
+    public void test_verify_otp_keeps_expired_code_for_generation_limit() throws Exception {
+        val clientAddress = faker.internet().ipV4Address();
+        val user = createAndRegisterUser();
+        val accountNumber = userRepository.findByEmail(user.getEmail()).get().getAccount().getAccountNumber();
+        val otp = sendOtp(LOGIN_GENERATE_OTP_URL, clientAddress, accountNumber);
+        val wrongOtp = String.valueOf(100_000 + (Integer.parseInt(otp) - 99_999) % 900_000);
+
+        val otpInfo = otpInfoRepository.findByAccountNumber(accountNumber);
+        otpInfo.setGeneratedAt(LocalDateTime.now().minusMinutes(OtpServiceImpl.OTP_EXPIRY_MINUTES + 1));
+        otpInfoRepository.saveAndFlush(otpInfo);
+
+        verifyOtp(LOGIN_VERIFY_OTP_URL, clientAddress, accountNumber, wrongOtp)
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+
+        Assertions.assertNotNull(otpInfoRepository.findByAccountNumber(accountNumber));
     }
 
 }
