@@ -691,7 +691,7 @@ public class UserControllerTests extends BaseTest {
         payload.put("address", updatedUser.getAddress());
         payload.put("account", Map.of(
                 "id", accountId,
-                "accountNumber", "999999",
+                "accountNumber", "ZZZZZZ",
                 "balance", 1000000.0,
                 "pin", "1234"));
 
@@ -712,7 +712,7 @@ public class UserControllerTests extends BaseTest {
         Assertions.assertEquals(balance, storedAccount.getBalance());
         Assertions.assertEquals(pin, storedAccount.getPin());
         Assertions.assertEquals(userId, storedAccount.getUser().getId());
-        Assertions.assertNull(accountRepository.findByAccountNumber("999999"));
+        Assertions.assertNull(accountRepository.findByAccountNumber("ZZZZZZ"));
         Assertions.assertEquals(updatedUser.getEmail(),
                 userRepository.findById(userId).get().getEmail());
     }
