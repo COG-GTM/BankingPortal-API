@@ -193,7 +193,8 @@ public class OtpServiceImpl implements OtpService {
             throw rejectVerification(clientAddress);
         }
 
-        if (isOtpExpired(otpInfo)) {
+        // Leave expired rows for generateOTP to replace so its generation limit still applies
+        if (otpInfo.getGeneratedAt().isBefore(LocalDateTime.now().minusMinutes(OTP_EXPIRY_MINUTES))) {
             return false;
         }
 
