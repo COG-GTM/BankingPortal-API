@@ -125,9 +125,9 @@ public class TokenServiceTests extends BaseTest {
                 .signWith(Keys.secretKeyFor(SignatureAlgorithm.HS256))
                 .compact();
 
-        Assertions.assertThrows(InvalidTokenException.class,
-                () -> tokenService.getUsernameFromToken(token),
-                ApiMessages.TOKEN_SIGNATURE_INVALID_ERROR.getMessage());
+        val exception = Assertions.assertThrows(InvalidTokenException.class,
+                () -> tokenService.getUsernameFromToken(token));
+        Assertions.assertEquals(ApiMessages.TOKEN_SIGNATURE_INVALID_ERROR.getMessage(), exception.getMessage());
     }
 
     @Test
