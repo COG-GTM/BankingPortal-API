@@ -146,7 +146,7 @@ public class AuthControllerTests extends BaseTest {
                 .andExpect(MockMvcResultMatchers.status().reason(ApiMessages.TOKEN_NOT_FOUND_ERROR.getMessage()));
     }
 
-    // End-to-end: register -> log in -> forgot password (OTP by email) -> reset -> old password fails -> log out -> new password works.
+    // End-to-end: register -> log in -> log out -> forgot password (OTP by email) -> reset -> old password fails -> new password works.
     @Test
     public void test_e2e_register_login_reset_password_and_login_again() throws Exception {
         val userDetails = createAndLoginUser();
@@ -159,6 +159,16 @@ public class AuthControllerTests extends BaseTest {
                 .header("Authorization", "Bearer " + userDetails.get("token")))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.email").value(email));
+
+        // JWTs carry second-precision timestamps, so log out first: a re-login in the same second
+        // would mint the identical token and be rejected as "Token already exists".
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/users/logout")
+                .header("Authorization", "Bearer " + userDetails.get("token")))
+                .andExpect(MockMvcResultMatchers.status().is3xxRedirection());
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/dashboard/user")
+                .header("Authorization", "Bearer " + userDetails.get("token")))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
 
         val resetToken = sendOtpAndVerify(accountNumber, email);
 
@@ -179,16 +189,6 @@ public class AuthControllerTests extends BaseTest {
                 .post("/api/users/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(JsonUtil.toJson(new LoginRequest(accountNumber, oldPassword))))
-                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
-
-        // JWTs carry second-precision timestamps, so log out first: a re-login in the same second
-        // would mint the identical token and be rejected as "Token already exists".
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/users/logout")
-                .header("Authorization", "Bearer " + userDetails.get("token")))
-                .andExpect(MockMvcResultMatchers.status().is3xxRedirection());
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/dashboard/user")
-                .header("Authorization", "Bearer " + userDetails.get("token")))
                 .andExpect(MockMvcResultMatchers.status().isUnauthorized());
 
         val login = mockMvc.perform(MockMvcRequestBuilders
