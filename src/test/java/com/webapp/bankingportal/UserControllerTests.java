@@ -19,6 +19,7 @@ import com.webapp.bankingportal.service.TokenService;
 import com.webapp.bankingportal.util.ApiMessages;
 import com.webapp.bankingportal.util.JsonUtil;
 
+import jakarta.mail.internet.MimeMessage;
 import lombok.val;
 
 public class UserControllerTests extends BaseTest {
@@ -498,7 +499,13 @@ public class UserControllerTests extends BaseTest {
                         .string(String.format(ApiMessages.OTP_SENT_SUCCESS.getMessage(), user.getEmail())));
 
         val receivedMessages = GreenMailJavaMailSender.getReceivedMessagesForDomain(user.getEmail());
-        val otpVerificationRequest = new OtpVerificationRequest(accountNumber, getOtpFromEmail(receivedMessages[0]));
+        MimeMessage otpMessage = null;
+        for (val message : receivedMessages) {
+            if (ApiMessages.EMAIL_SUBJECT_OTP.getMessage().equals(message.getSubject())) {
+                otpMessage = message;
+            }
+        }
+        val otpVerificationRequest = new OtpVerificationRequest(accountNumber, getOtpFromEmail(otpMessage));
 
         val loginResult = mockMvc.perform(MockMvcRequestBuilders
                 .post("/api/users/verify-otp")
