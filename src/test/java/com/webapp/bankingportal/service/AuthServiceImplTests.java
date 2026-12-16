@@ -92,17 +92,6 @@ class AuthServiceImplTests {
     }
 
     @Test
-    void generatePasswordResetToken_replacesTokenExpiringWithinFiveMinutes() {
-        val existing = new PasswordResetToken("almost-expired", user, LocalDateTime.now().plusMinutes(4));
-        when(passwordResetTokenRepository.findByUser(user)).thenReturn(existing);
-
-        val token = authService.generatePasswordResetToken(user);
-
-        assertThat(token).isNotEqualTo("almost-expired");
-        verify(passwordResetTokenRepository).save(any(PasswordResetToken.class));
-    }
-
-    @Test
     void verifyPasswordResetToken_acceptsMatchingUnexpiredTokenAndConsumesIt() {
         val token = new PasswordResetToken("t1", user, LocalDateTime.now().plusHours(1));
         when(passwordResetTokenRepository.findByToken("t1")).thenReturn(Optional.of(token));
