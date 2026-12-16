@@ -40,6 +40,7 @@ class PublicSiteJourneyTest extends BaseTest {
         List<String> legalUrls = JsonPath.read(home, "$.banners[*].textoLegalUrl");
         List<String> campaigns = JsonPath.read(home, "$.banners[*].campanha");
         assertEquals(Set.of("CAMP-EMP-CAPITAL", "CAMP-EMP-MAQUININHA", "CAMP-PIX-SEGURO"), Set.copyOf(campaigns));
+        assertEquals(campaigns.size(), legalUrls.size());
         for (String url : legalUrls) {
             mockMvc.perform(get(url))
                     .andExpect(status().isOk())
@@ -55,6 +56,7 @@ class PublicSiteJourneyTest extends BaseTest {
                 .andExpect(jsonPath("$.prazo").value(24));
 
         List<String> modalities = JsonPath.read(home, "$.simulador.modalidades");
+        assertEquals(List.of("pessoal", "consignado", "veiculo"), modalities);
         for (String modality : modalities) {
             String sim = mockMvc.perform(get("/api/site/simulador")
                     .param("modalidade", modality).param("valor", "20000").param("prazo", "36"))
